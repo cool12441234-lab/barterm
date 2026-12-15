@@ -1,0 +1,2098 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0B0F17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BarTerm">
+<title>BarTerm — Учет сроков годности</title>
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- Шрифт Inter и иконки Phosphor Icons -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+<script>
+tailwind.config = {
+darkMode: 'class',
+theme: {
+extend: {
+fontFamily: {
+sans: ['Inter', 'sans-serif'],
+},
+colors: {
+obsidian: {
+950: '#0B0F17',
+900: '#131A26',
+850: '#182130',
+800: '#1E293B',
+}
+}
+}
+}
+}
+</script>
+
+<style>
+:root {
+--safe-top: env(safe-area-inset-top, 0px);
+--safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+body {
+background-color: #0B0F17;
+color: #F8FAFC;
+font-family: 'Inter', sans-serif;
+-webkit-tap-highlight-color: transparent;
+overscroll-behavior-y: none;
+padding-top: var(--safe-top);
+padding-bottom: calc(82px + var(--safe-bottom));
+}
+
+/* Нижняя панель навигации с учетом выреза iPhone */
+.bottom-nav {
+padding-bottom: calc(8px + var(--safe-bottom));
+}
+
+/* Скрытие полос прокрутки в горизонтальных фильтрах */
+.no-scrollbar::-webkit-scrollbar {
+display: none;
+}
+.no-scrollbar {
+-ms-overflow-style: none;
+scrollbar-width: none;
+}
+
+/* Тактильный отклик на нажатие */
+.tap-btn:active {
+transform: scale(0.97);
+transition: transform 0.08s ease;
+}
+
+/* Анимации модальных окон */
+@keyframes sheetUp {
+from { transform: translateY(100%); opacity: 0.4; }
+to { transform: translateY(0); opacity: 1; }
+}
+@keyframes fadeScale {
+from { transform: scale(0.95); opacity: 0; }
+to { transform: scale(1); opacity: 1; }
+}
+.animate-sheet {
+animation: sheetUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-pop {
+animation: fadeScale 0.18s ease-out forwards;
+}
+
+/* Фикс ширины системного поля даты в iOS Safari внутри grid */
+input[type="date"] {
+min-width: 0;
+max-width: 100%;
+width: 100%;
+-webkit-appearance: none;
+appearance: none;
+box-sizing: border-box;
+}
+</style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-500 selection:text-slate-950">
+
+<!-- ===================================================================== -->
+<!-- ВЕРХНЯЯ ШАПКА ПРИЛОЖЕНИЯ -->
+<!-- ===================================================================== -->
+<header class="sticky top-0 z-30 bg-[#0B0F17]/92 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
+<div class="max-w-2xl mx-auto flex items-center justify-between gap-3">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-slate-950 shadow-lg shadow-amber-500/20 shrink-0">
+<i class="ph-bold ph-martini text-xl"></i>
+</div>
+<div class="truncate">
+<div class="flex items-center gap-2">
+<h1 class="text-base font-extrabold tracking-tight text-white leading-none">BarTerm</h1>
+<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-amber-400 border border-slate-700">249 поз.</span>
+</div>
+<p id="header-date" class="text-[11px] text-slate-400 mt-1 truncate">Сегодня</p>
+</div>
+</div>
+<!-- Кнопка центра уведомлений -->
+<button onclick="openNotificationsModal()" id="header-notif-btn" aria-label="Уведомления" class="tap-btn relative p-2.5 rounded-xl bg-[#131A26] border border-slate-800 hover:border-amber-500/50 text-slate-300 hover:text-amber-400 transition shrink-0">
+<i id="header-notif-icon" class="ph-bold ph-bell text-lg"></i>
+<span id="header-notif-dot" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow">0</span>
+</button>
+</div>
+</header>
+
+<!-- ===================================================================== -->
+<!-- ОСНОВНОЙ КОНТЕЙНЕР ЭКРАНОВ -->
+<!-- ===================================================================== -->
+<main class="flex-1 max-w-2xl w-full mx-auto px-4 pt-3.5">
+
+<!-- ================================================================= -->
+<!-- ЭКРАН 1: ИНФОРМАЦИЯ И ИНСТРУКЦИЯ ПО РАБОТЕ -->
+<!-- ================================================================= -->
+<section id="view-dashboard" class="space-y-4 pb-4">
+<!-- Блок назначения приложения -->
+<div class="bg-[#131A26] border border-slate-800/90 rounded-3xl p-4 sm:p-5 space-y-2.5">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+<i class="ph-bold ph-info text-xl"></i>
+</div>
+<div>
+<h2 class="text-base font-extrabold text-white leading-tight">Для чего нужно приложение</h2>
+<p class="text-[11px] text-slate-400">Контроль сроков годности в баре без таблиц</p>
+</div>
+</div>
+<p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+<strong class="text-white">BarTerm</strong> помогает барменам и менеджерам следить за сроками хранения открытых бутылок, пакетов, полуфабрикатов (<span class="text-amber-300 font-semibold">ПФ</span>), заготовок (<span class="text-amber-300 font-semibold">ФК</span>) и закрытых упаковок на складе. Приложение само считает дату окончания срока годности и подсвечивает позиции, которые пора использовать в первую очередь или списать.
+</p>
+</div>
+
+<!-- Пошаговая инструкция -->
+<div class="bg-[#131A26] border border-slate-800/90 rounded-3xl p-4 sm:p-5 space-y-3.5">
+<h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Как работать с приложением</h3>
+
+<div class="space-y-3">
+<div class="flex items-start gap-3">
+<span class="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+<div>
+<h4 class="text-xs sm:text-sm font-bold text-white">Вкладка «Вскрытые»</h4>
+<p class="text-xs text-slate-400 mt-0.5 leading-relaxed">
+Когда вы открываете бутылку, сок, сливки или готовите новый <strong class="text-slate-200">ПФ</strong>, нажмите <span class="text-amber-400 font-semibold">+ Вскрыть</span>, выберите товар из списка — приложение само подставит норму хранения в днях и запустит отсчет.
+</p>
+</div>
+</div>
+
+<div class="flex items-start gap-3">
+<span class="w-6 h-6 rounded-lg bg-sky-500/20 text-sky-400 font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+<div>
+<h4 class="text-xs sm:text-sm font-bold text-white">Вкладка «Закрытые»</h4>
+<p class="text-xs text-slate-400 mt-0.5 leading-relaxed">
+Для учета нераспечатанных товаров по сроку производителя. Укажите <strong class="text-slate-200">дату производства</strong> или дату <strong class="text-slate-200">«Годен до»</strong> с упаковки, чтобы контролировать остаток срока годности на складе.
+</p>
+</div>
+</div>
+
+<div class="flex items-start gap-3">
+<span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+<div>
+<h4 class="text-xs sm:text-sm font-bold text-white">Вкладка «Справочник»</h4>
+<p class="text-xs text-slate-400 mt-0.5 leading-relaxed">
+Содержит все <strong class="text-slate-200">249 позиций</strong> бара с уже настроенными сроками хранения. Здесь можно быстро найти нужный товар по категории, изменить норму дней или добавить новую позицию.
+</p>
+</div>
+</div>
+
+<div class="flex items-start gap-3">
+<span class="w-6 h-6 rounded-lg bg-rose-500/20 text-rose-400 font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
+<div>
+<h4 class="text-xs sm:text-sm font-bold text-white">Цветовые подсказки и управление</h4>
+<p class="text-xs text-slate-400 mt-0.5 leading-relaxed">
+<span class="text-purple-400 font-semibold">Фиолетовый</span> — просрочено; <span class="text-rose-400 font-semibold">Красный</span> — осталось от 0 до 3 дн.; <span class="text-orange-400 font-semibold">Оранжевый</span> — от 4 до 14 дн.; <span class="text-emerald-400 font-semibold">Зеленый</span> — больше 14 дн. На карточке можно изменить дату или удалить позицию.
+</p>
+</div>
+</div>
+</div>
+</div>
+
+<!-- Настройка уведомлений -->
+<div class="bg-[#131A26] border border-slate-800/90 rounded-3xl p-4 sm:p-5 space-y-3.5">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+<i class="ph-bold ph-bell-ringing text-xl"></i>
+</div>
+<div>
+<h3 class="text-sm font-extrabold text-white leading-tight">Уведомления о сроках</h3>
+<p id="notif-status-label" class="text-[11px] text-slate-400">Проверка статуса...</p>
+</div>
+</div>
+<button id="notif-toggle-btn" onclick="toggleNotificationsPermission()" class="tap-btn px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shrink-0">
+Включить
+</button>
+</div>
+
+<div class="grid grid-cols-2 gap-2.5 pt-1">
+<div class="min-w-0">
+<label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Время напоминания</label>
+<input type="time" id="notif-time-input" onchange="saveNotificationSettings()" value="10:00" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none">
+</div>
+<div class="min-w-0">
+<label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">О чем сообщать</label>
+<select id="notif-threshold-input" onchange="saveNotificationSettings()" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-amber-500 rounded-xl px-2.5 py-2 text-xs font-bold text-white outline-none">
+<option value="0">Просрочено и сегодня</option>
+<option value="3" selected>≤ 3 дней и просрочка</option>
+<option value="14">≤ 14 дней (все оранжевые)</option>
+</select>
+</div>
+</div>
+
+<div class="flex gap-2">
+<button onclick="sendTestNotification()" class="tap-btn flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 font-bold text-xs flex items-center justify-center gap-1.5">
+<i class="ph-bold ph-paper-plane-tilt text-amber-400"></i>
+<span>Тест уведомления</span>
+</button>
+<button onclick="openNotificationsModal()" class="tap-btn flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 font-bold text-xs flex items-center justify-center gap-1.5">
+<i class="ph-bold ph-list-checks text-rose-400"></i>
+<span>Проверить сейчас</span>
+</button>
+</div>
+
+<p class="text-[11px] text-slate-400 leading-relaxed">
+<strong class="text-slate-300">Важно для iPhone:</strong> чтобы системные пуши работали на iOS, сначала добавьте сайт на экран <strong class="text-slate-200">«Домой»</strong> в Safari, откройте иконку с рабочего стола и нажмите «Включить».
+</p>
+</div>
+
+<!-- Подсказка по установке на телефон -->
+<div class="bg-[#131A26]/70 border border-slate-800/80 rounded-2xl p-3.5 flex items-start gap-2.5">
+<i class="ph-bold ph-device-mobile text-amber-400 text-lg shrink-0 mt-0.5"></i>
+<p class="text-[11px] text-slate-400 leading-relaxed">
+<strong class="text-slate-200">Совет:</strong> добавьте страницу на экран «Домой» в Safari (iPhone) или Chrome (Android), чтобы открывать BarTerm в одно касание как обычное приложение. Все данные сохраняются в памяти устройства.
+</p>
+</div>
+</section>
+
+<!-- ================================================================= -->
+<!-- ЭКРАН 2: ВСКРЫТЫЕ ПОЗИЦИИ -->
+<!-- ================================================================= -->
+<section id="view-opened" class="hidden space-y-3">
+<div class="flex items-center justify-between gap-2">
+<div>
+<h2 class="text-lg font-extrabold text-white">Учет вскрытых</h2>
+<p class="text-xs text-slate-400">Открытые бутылки, пакеты, ПФ и заготовки</p>
+</div>
+<button onclick="openActionModal('open')" class="tap-btn bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs py-2.5 px-3.5 rounded-xl flex items-center gap-1.5 shadow-md shadow-amber-500/20">
+<i class="ph-bold ph-plus text-base"></i>
+<span>Вскрыть</span>
+</button>
+</div>
+
+<!-- Поиск по вскрытым -->
+<div class="relative">
+<i class="ph ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+<input type="text" id="search-opened" oninput="renderOpenedTab()" placeholder="Поиск среди вскрытых..." class="w-full bg-[#131A26] border border-slate-800 focus:border-amber-500 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none">
+</div>
+
+<div id="opened-list-container" class="space-y-2.5 pt-1"></div>
+</section>
+
+<!-- ================================================================= -->
+<!-- ЭКРАН 3: ЗАКРЫТЫЕ (СРОКИ ПРОИЗВОДИТЕЛЯ) -->
+<!-- ================================================================= -->
+<section id="view-closed" class="hidden space-y-3">
+<div class="flex items-center justify-between gap-2">
+<div>
+<h2 class="text-lg font-extrabold text-white">Закрытые товары</h2>
+<p class="text-xs text-slate-400">Сроки производителя по дате выработки или «Годен до»</p>
+</div>
+<button onclick="openActionModal('closed')" class="tap-btn bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs py-2.5 px-3.5 rounded-xl flex items-center gap-1.5 shadow-md shadow-sky-500/20">
+<i class="ph-bold ph-plus text-base"></i>
+<span>Принять</span>
+</button>
+</div>
+
+<!-- Поиск по закрытым -->
+<div class="relative">
+<i class="ph ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+<input type="text" id="search-closed" oninput="renderClosedTab()" placeholder="Поиск по закрытым упаковкам..." class="w-full bg-[#131A26] border border-slate-800 focus:border-sky-500 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none">
+</div>
+
+<div id="closed-list-container" class="space-y-2.5 pt-1"></div>
+</section>
+
+<!-- ================================================================= -->
+<!-- ЭКРАН 4: СПРАВОЧНИК (ВСЕ 249 ПОЗИЦИЙ) -->
+<!-- ================================================================= -->
+<section id="view-catalog" class="hidden space-y-3">
+<div class="flex items-center justify-between gap-2">
+<div>
+<h2 class="text-lg font-extrabold text-white">Справочник бара</h2>
+<p id="catalog-subtitle" class="text-xs text-slate-400">249 позиций с нормами хранения</p>
+</div>
+<button onclick="openCatalogEditModal(null)" class="tap-btn bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold text-xs py-2.5 px-3 rounded-xl border border-slate-700 flex items-center gap-1">
+<i class="ph-bold ph-plus"></i>
+<span>Новая поз.</span>
+</button>
+</div>
+
+<!-- Поиск в справочнике -->
+<div class="relative">
+<i class="ph ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+<input type="text" id="search-catalog" oninput="renderCatalogTab()" placeholder="Найти товар (ПФ, ФК, сироп, вино, молоко)..." class="w-full bg-[#131A26] border border-slate-800 focus:border-amber-500 rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-500 outline-none">
+<button id="clear-cat-search" onclick="document.getElementById('search-catalog').value=''; renderCatalogTab();" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+<i class="ph-bold ph-x"></i>
+</button>
+</div>
+
+<!-- Категории -->
+<div id="catalog-categories" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+<!-- Генерируется JS -->
+</div>
+
+<!-- Список карточек справочника -->
+<div id="catalog-list-container" class="space-y-2"></div>
+</section>
+
+</main>
+
+<!-- ===================================================================== -->
+<!-- НИЖНЯЯ ПАНЕЛЬ НАВИГАЦИИ -->
+<!-- ===================================================================== -->
+<nav class="bottom-nav fixed bottom-0 left-0 right-0 z-30 bg-[#0B0F17]/95 backdrop-blur-md border-t border-slate-800/90 px-2 pt-2">
+<div class="max-w-2xl mx-auto grid grid-cols-4 gap-1">
+<button id="nav-dashboard" onclick="switchTab('dashboard')" class="tap-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-amber-400 transition">
+<i class="ph-bold ph-info text-xl"></i>
+<span class="text-[10px] font-bold mt-1">Информация</span>
+</button>
+<button id="nav-opened" onclick="switchTab('opened')" class="tap-btn relative flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white transition">
+<span id="nav-badge-opened" class="hidden absolute top-1 right-1/4 bg-amber-500 text-slate-950 text-[9px] font-extrabold px-1.5 rounded-full leading-tight">0</span>
+<i class="ph-bold ph-lock-open text-xl"></i>
+<span class="text-[10px] font-bold mt-1">Вскрытые</span>
+</button>
+<button id="nav-closed" onclick="switchTab('closed')" class="tap-btn relative flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white transition">
+<span id="nav-badge-closed" class="hidden absolute top-1 right-1/4 bg-sky-500 text-slate-950 text-[9px] font-extrabold px-1.5 rounded-full leading-tight">0</span>
+<i class="ph-bold ph-package text-xl"></i>
+<span class="text-[10px] font-bold mt-1">Закрытые</span>
+</button>
+<button id="nav-catalog" onclick="switchTab('catalog')" class="tap-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white transition">
+<i class="ph-bold ph-book-open text-xl"></i>
+<span class="text-[10px] font-bold mt-1">Справочник</span>
+</button>
+</div>
+</nav>
+
+<!-- Контейнер всплывающих уведомлений -->
+<div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-full max-w-xs px-4 space-y-2 pointer-events-none"></div>
+
+<!-- ===================================================================== -->
+<!-- МОДАЛЬНОЕ ОКНО: ЦЕНТР УВЕДОМЛЕНИЙ О СРОКАХ ГОДНОСТИ -->
+<!-- ===================================================================== -->
+<div id="notifications-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
+<div class="animate-sheet bg-[#131A26] border-t sm:border border-slate-700 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[88vh] flex flex-col">
+<div class="flex items-center justify-between mb-3 shrink-0">
+<div class="flex items-center gap-2.5">
+<span class="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center">
+<i class="ph-bold ph-bell-ringing text-lg"></i>
+</span>
+<div>
+<h3 class="text-base font-extrabold text-white">Уведомления бара</h3>
+<p id="notif-modal-sub" class="text-[11px] text-slate-400">Позиции, требующие внимания</p>
+</div>
+</div>
+<button onclick="closeModal('notifications-modal')" class="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+<i class="ph-bold ph-x"></i>
+</button>
+</div>
+
+<div id="notif-modal-list" class="flex-1 overflow-y-auto space-y-2 pr-0.5 my-1"></div>
+
+<div class="flex gap-2 pt-3 mt-2 border-t border-slate-800 shrink-0">
+<button onclick="sendTestNotification()" class="tap-btn flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs">
+Отправить пуш
+</button>
+<button onclick="closeModal('notifications-modal')" class="tap-btn flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs">
+Понятно
+</button>
+</div>
+</div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- МОДАЛЬНОЕ ОКНО: ВСКРЫТЬ ПОЗИЦИЮ / ПРИНЯТЬ ЗАКРЫТЫЙ ТОВАР -->
+<!-- ===================================================================== -->
+<div id="action-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
+<div class="animate-sheet bg-[#131A26] border-t sm:border border-slate-700 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto">
+<div class="flex items-center justify-between mb-4">
+<div class="flex items-center gap-2">
+<span id="am-icon-box" class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+<i id="am-icon" class="ph-bold ph-lock-open text-lg"></i>
+</span>
+<h3 id="am-title" class="text-base font-extrabold text-white">Вскрыть позицию</h3>
+</div>
+<button onclick="closeModal('action-modal')" class="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+<i class="ph-bold ph-x"></i>
+</button>
+</div>
+
+<form onsubmit="submitActionForm(event)" class="space-y-4">
+<input type="hidden" id="am-mode" value="open">
+
+<!-- Поиск и выбор товара из справочника -->
+<div class="relative">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Наименование товара</label>
+<input type="text" id="am-name-input" autocomplete="off" oninput="onActionNameInput()" onfocus="onActionNameInput()" placeholder="Начните вводить название..." required class="w-full bg-[#0B0F17] border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none">
+<div id="am-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 bg-[#0B0F17] border border-slate-700 rounded-xl shadow-2xl max-h-48 overflow-y-auto z-20 divide-y divide-slate-800/80"></div>
+</div>
+
+<!-- Блок для режима ВСКРЫТИЯ -->
+<div id="am-open-fields" class="grid grid-cols-2 gap-3">
+<div class="min-w-0">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 truncate">Дата вскрытия</label>
+<input type="date" id="am-open-date" onchange="updateActionPreview()" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+</div>
+<div class="min-w-0">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 truncate">Срок вскр. (дн.)</label>
+<input type="number" id="am-open-days" min="1" max="3650" oninput="updateActionPreview()" placeholder="Напр. 5" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2.5 text-sm font-bold text-white outline-none">
+</div>
+</div>
+
+<!-- Блок для режима ПРИЕМКИ ЗАКРЫТОГО ТОВАРА -->
+<div id="am-closed-fields" class="hidden space-y-3">
+<div class="grid grid-cols-2 gap-1.5 bg-[#0B0F17] p-1 rounded-xl border border-slate-800">
+<button type="button" id="am-cmode-prod" onclick="setClosedInputMode('prod')" class="py-1.5 px-2 rounded-lg text-xs font-bold bg-sky-500 text-slate-950 transition">По дате произв.</button>
+<button type="button" id="am-cmode-exp" onclick="setClosedInputMode('exp')" class="py-1.5 px-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">По дате «Годен до»</button>
+</div>
+
+<div id="am-cprod-box" class="grid grid-cols-2 gap-3">
+<div class="min-w-0">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 truncate">Дата произв.</label>
+<input type="date" id="am-prod-date" onchange="updateActionPreview()" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+</div>
+<div class="min-w-0">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 truncate">Срок годн. (дн.)</label>
+<input type="number" id="am-closed-days" min="1" max="3650" oninput="updateActionPreview()" placeholder="Напр. 180" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2.5 text-sm font-bold text-white outline-none">
+</div>
+</div>
+
+<div id="am-cexp-box" class="hidden min-w-0">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Указан «Годен до» на упаковке</label>
+<input type="date" id="am-exp-date" onchange="updateActionPreview()" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+</div>
+</div>
+
+<!-- Блок для режима ПРИЕМКИ ЗАКРЫТОГО ТОВАРА -->
+<div id="am-closed-fields" class="hidden space-y-3">
+<div class="grid grid-cols-2 gap-1.5 bg-[#0B0F17] p-1 rounded-xl border border-slate-800">
+<button type="button" id="am-cmode-prod" onclick="setClosedInputMode('prod')" class="py-1.5 px-2 rounded-lg text-xs font-bold bg-sky-500 text-slate-950 transition">По дате произв.</button>
+<button type="button" id="am-cmode-exp" onclick="setClosedInputMode('exp')" class="py-1.5 px-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">По дате «Годен до»</button>
+</div>
+
+<div id="am-cprod-box" class="grid grid-cols-2 gap-3">
+<div>
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Дата производства</label>
+<input type="date" id="am-prod-date" onchange="updateActionPreview()" class="w-full bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+</div>
+<div>
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Срок годн. (дн.)</label>
+<input type="number" id="am-closed-days" min="1" max="3650" oninput="updateActionPreview()" placeholder="Напр. 180" class="w-full bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2.5 text-sm font-bold text-white outline-none">
+</div>
+</div>
+
+<div id="am-cexp-box" class="hidden">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Указан «Годен до» на упаковке</label>
+<input type="date" id="am-exp-date" onchange="updateActionPreview()" class="w-full bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+</div>
+</div>
+
+<!-- Предпросмотр рассчитанного срока -->
+<div class="bg-[#0B0F17] border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between">
+<div>
+<p class="text-[11px] text-slate-400">Итоговый «Годен до»:</p>
+<p id="am-preview-date" class="text-sm font-extrabold text-white mt-0.5">—</p>
+</div>
+<div id="am-preview-badge" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-slate-800 text-slate-400">
+—
+</div>
+</div>
+
+<div class="flex gap-2 pt-1">
+<button type="button" onclick="closeModal('action-modal')" class="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">Отмена</button>
+<button type="submit" id="am-submit-btn" class="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs">Сохранить</button>
+</div>
+</form>
+</div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- МОДАЛЬНОЕ ОКНО: РЕДАКТИРОВАНИЕ / ДОБАВЛЕНИЕ В СПРАВОЧНИК -->
+<!-- ===================================================================== -->
+<div id="catalog-edit-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
+<div class="animate-sheet bg-[#131A26] border-t sm:border border-slate-700 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5">
+<div class="flex items-center justify-between mb-4">
+<h3 id="cat-edit-title" class="text-base font-extrabold text-white">Редактировать норму</h3>
+<button onclick="closeModal('catalog-edit-modal')" class="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+<i class="ph-bold ph-x"></i>
+</button>
+</div>
+
+<form onsubmit="saveCatalogItem(event)" class="space-y-3.5">
+<input type="hidden" id="ce-id">
+<div>
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Наименование</label>
+<input type="text" id="ce-name" required class="w-full bg-[#0B0F17] border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+</div>
+<div>
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Категория</label>
+<select id="ce-category" class="w-full bg-[#0B0F17] border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+<option value="ПФ и настойки">ПФ и настойки</option>
+<option value="ФК и заготовки">ФК и заготовки</option>
+<option value="Напитки и соки">Напитки и соки</option>
+<option value="Вино, пиво и ликеры">Вино, пиво и ликеры</option>
+<option value="Молочка и сливки">Молочка и сливки</option>
+<option value="Сиропы и топпинги">Сиропы и топпинги</option>
+<option value="Заморозка (с/м)">Заморозка (с/м)</option>
+<option value="Снеки, шоколад и прочее">Снеки, шоколад и прочее</option>
+</select>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Закрытый (дней)</label>
+<input type="number" id="ce-closed" min="1" max="3650" placeholder="—" class="w-full bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+</div>
+<div>
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">После вскр. (дней)</label>
+<input type="number" id="ce-opened" min="1" max="3650" placeholder="—" class="w-full bg-[#0B0F17] border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+</div>
+</div>
+<div class="flex gap-2 pt-2">
+<button type="button" onclick="closeModal('catalog-edit-modal')" class="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">Отмена</button>
+<button type="submit" class="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs">Сохранить</button>
+</div>
+</form>
+</div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- МОДАЛЬНОЕ ОКНО: РЕДАКТИРОВАНИЕ ДАТЫ АКТИВНОЙ ПОЗИЦИИ -->
+<!-- ===================================================================== -->
+<div id="edit-item-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
+<div class="animate-sheet bg-[#131A26] border-t sm:border border-slate-700 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5">
+<div class="flex items-center justify-between mb-4">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+<i class="ph-bold ph-calendar-blank text-lg"></i>
+</span>
+<div class="min-w-0">
+<h3 class="text-base font-extrabold text-white">Изменить дату</h3>
+<p id="ei-item-name" class="text-[11px] text-slate-400 truncate"></p>
+</div>
+</div>
+<button onclick="closeModal('edit-item-modal')" class="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white shrink-0">
+<i class="ph-bold ph-x"></i>
+</button>
+</div>
+
+<form onsubmit="submitEditItemForm(event)" class="space-y-4">
+<input type="hidden" id="ei-type">
+<input type="hidden" id="ei-id">
+
+<!-- Поля для вскрытых -->
+<div id="ei-open-fields" class="grid grid-cols-2 gap-3">
+<div class="min-w-0">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 truncate">Дата вскрытия</label>
+<input type="date" id="ei-open-date" onchange="updateEditItemPreview()" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+</div>
+<div class="min-w-0">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 truncate">Срок вскрыт. (дн.)</label>
+<input type="number" id="ei-open-days" min="1" max="3650" oninput="updateEditItemPreview()" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-amber-500 rounded-xl px-3 py-2.5 text-sm font-bold text-white outline-none">
+</div>
+</div>
+
+<!-- Поля для закрытых -->
+<div id="ei-closed-fields" class="hidden space-y-3">
+<div id="ei-closed-prod-row" class="grid grid-cols-2 gap-3">
+<div class="min-w-0">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 truncate">Дата произв.</label>
+<input type="date" id="ei-prod-date" onchange="updateEditItemPreview()" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+</div>
+<div class="min-w-0">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 truncate">Срок годн. (дн.)</label>
+<input type="number" id="ei-closed-days" min="1" max="3650" oninput="updateEditItemPreview()" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2.5 text-sm font-bold text-white outline-none">
+</div>
+</div>
+<div class="min-w-0">
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Дата «Годен до»</label>
+<input type="date" id="ei-expiry-date" onchange="handleExplicitEditExpiry()" class="w-full min-w-0 bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+</div>
+</div>
+
+<!-- Поля для закрытых -->
+<div id="ei-closed-fields" class="hidden space-y-3">
+<div id="ei-closed-prod-row" class="grid grid-cols-2 gap-3">
+<div>
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Дата производства</label>
+<input type="date" id="ei-prod-date" onchange="updateEditItemPreview()" class="w-full bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+</div>
+<div>
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Срок годн. (дн.)</label>
+<input type="number" id="ei-closed-days" min="1" max="3650" oninput="updateEditItemPreview()" class="w-full bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3 py-2.5 text-sm font-bold text-white outline-none">
+</div>
+</div>
+<div>
+<label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Дата «Годен до»</label>
+<input type="date" id="ei-expiry-date" onchange="handleExplicitEditExpiry()" class="w-full bg-[#0B0F17] border border-slate-700 focus:border-sky-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+</div>
+</div>
+
+<!-- Предпросмотр -->
+<div class="bg-[#0B0F17] border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between">
+<div>
+<p class="text-[11px] text-slate-400">Новый «Годен до»:</p>
+<p id="ei-preview-date" class="text-sm font-extrabold text-white mt-0.5">—</p>
+</div>
+<div id="ei-preview-badge" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-slate-800 text-slate-300">
+—
+</div>
+</div>
+
+<div class="flex gap-2 pt-1">
+<button type="button" onclick="closeModal('edit-item-modal')" class="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">Отмена</button>
+<button type="submit" class="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs">Сохранить дату</button>
+</div>
+</form>
+</div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- МОДАЛЬНОЕ ОКНО: ПОДТВЕРЖДЕНИЕ УДАЛЕНИЯ ПОЗИЦИИ -->
+<!-- ===================================================================== -->
+<div id="writeoff-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+<div class="animate-pop bg-[#131A26] border border-slate-700 w-full max-w-sm rounded-3xl p-5 text-center">
+<div class="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center justify-center mx-auto mb-3">
+<i class="ph-bold ph-trash text-2xl"></i>
+</div>
+<h3 class="text-base font-extrabold text-white">Удалить позицию?</h3>
+<p id="wo-item-title" class="text-xs font-semibold text-amber-400 mt-1 line-clamp-2"></p>
+<p class="text-[11px] text-slate-400 mt-1.5">Позиция будет удалена из активного списка.</p>
+
+<div class="flex gap-2 mt-4">
+<button onclick="closeModal('writeoff-modal')" class="tap-btn flex-1 py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
+Отмена
+</button>
+<button onclick="executeWriteOff('Удалено')" class="tap-btn flex-1 py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs">
+Удалить
+</button>
+</div>
+</div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- JAVASCRIPT: БАЗА 249 ПОЗИЦИЙ И ВСЯ БИЗНЕС-ЛОГИКА ПРИЛОЖЕНИЯ -->
+<!-- ===================================================================== -->
+<script>
+// Ключ хранения в localStorage (чистый старт без старых дат)
+const STORAGE_KEY = 'barfresh_v2_clean_slate';
+
+// Полный справочник из 249 позиций пользователя: [Название, закрытый_дней, после_вскрытия_дней]
+const RAW_CATALOG_249 = [
+["Ананас свежий @", 30, null], ["Апельсиновые чипсы ФК @", 60, null], ["Аперетив Сарти 0,7л @", null, 180], ["Аперол 1л @", null, 180],
+["Ароматизатор пищевой Банан (бар) @", 730, null], ["Ароматизатор пищевой Ежевика (бар) @", 730, null], ["Ароматизатор пищевой Клубника (бар) @", 730, null],
+["Ароматизатор Dr.Bakers пищевой ванилин - интенсив (бар) @", 370, null], ["Бадьян (анис звездчатый) целый Spice master @", 730, 365], ["Банан @", null, 7],
+["Батончик мультизлаковый \"BOMBBAR\" Киви-чиа, 45г/шт @", 275, null], ["Белуга Ботаникалс Груша и Липа 0,5л @", null, 365], ["Берн 0,33 @", 365, null],
+["Бон Аква Газ 0,33 стекло @", 365, null], ["Бон Аква Негаз 0,33 стекло @", 365, null], ["Бонификатор пищевая добавка (бар) @", 730, null],
+["Вафельные трубочки ореховые Яшкино @", 365, 14], ["Вермут Тете де Шеваль Блан 0,75л @", null, 180], ["Вермут Чинзано Бьянко 1л @", null, 180],
+["Вермут Чинзано Россо 1л @", null, 180], ["Взрывная карамель @", 730, 30], ["Вино Гуд Мит Красное Сухое коктейльное 3 л @", null, 60],
+["Вино Джульетта Зеро Уайт Белое Полусухое @", 730, 3], ["Вино игристое коктейльное СТМ Меланж Брют @", 730, 5], ["Вино Ла Казада Пино Гриджио белое сухое тихое @", null, 14],
+["Вино Поместье Голубицкое Рислинг белое сухое тихое @", null, 14], ["Вино СТМ Шато Тамань Селект Руж красное полусладкое тихое @", null, 14],
+["Вино СТМ Шато Тамань Селект Шардоне белое полусладкое @", null, 14], ["Вино Усадьба Маркотх Красное Сухое Тихое 0,75л @", null, 14],
+["Вино Хай Руф Каберне-Фран красное сухое тихое @", null, 14], ["Вино Ханс Баер Пино Нуар Безалкогольное Розовое Полусухое Тихое @", 1095, null],
+["Вино Ханс Баер Рислинг Безалкогольное белое полусухое тихое @", 1095, null], ["Вино Эль Торито Фелис Белое сухое коктейльное @", null, 60],
+["Виски безалкогольный Дринк сом 0,7л @", 365, 60], ["Вишня без косточки с/м @", 730, 10], ["Вода Тассай газ стекло 0,5л @", 730, null],
+["Вода Тассай негаз стекло 0,5л @", 730, null], ["Гарниш Смородина WTS?! @", 365, null], ["Гвоздика целая METRO CHEF @", 1460, null],
+["Горячий шоколад WTS?! @", 365, null], ["Гречишный чай @", 365, null], ["Дез средство", null, 7], ["Декор Рог единорога ФК бар @", 180, null],
+["Джус болл клубника @", 365, 10], ["Добрый апельсин стекло 0,25 @", 270, null], ["Добрый кола 0,5л ПЭТ @", 180, null], ["Добрый лимон - лайм стекло 0,25 @", 365, null],
+["Ежевика с/м @", 730, 10], ["ЙОГУРТ 4% КОРОВКА ИЗ КОРЕНОВКИ ТЕРМОСТАТНЫЙ БЗМЖ @", 30, null], ["Какао Золотой ярлык Красный Октябрь @", 365, null],
+["Каркаде напиток чайный @", 730, null], ["Кислота лимонная @", 365, null], ["Клубника с/м @", 730, 10], ["Клубника сублимированная @", 730, null],
+["Кола Рич 0,33 стекло без сахара @", 378, null], ["Кола Рич 0,33 стекло с сахаром @", 365, null], ["Колечки шоколадные ХРУТКА @", 360, null],
+["Конфеты Коровка @", 180, null], ["Кордиал базилик ФК @", 360, 10], ["Кордиал ежевика жасмин ФК @", 360, 10],
+["Кордиал Земляничный бисквит-Бобы Тонка Дринксом 0,7 @", 365, 30], ["Кордиал Имбирный ФК @", 360, 10], ["Кордиал лаванда ФК @", 360, 10],
+["Кордиал малина-гранат ФК @", 360, 10], ["Кордиал манго - апельсин ФК @", 360, 10], ["Кордиал мохито ФК @", 360, 10],
+["Кордиал соленая карамель ФК @", 360, 20], ["Кордиал черная смородина - саган (НОВЫЙ) ФК @", 360, 10], ["Корица в палочках SpicExpert @", 960, 365],
+["Корица молотая METRO CHEF@", 730, null], ["Кофе зерно Чебоко @", 730, null], ["Кофе молотый Regola Del Tre P 250 гр капельная кофеварка Сочи гостиница@", 730, null],
+["Крошка Медовика ФК @", 180, 10], ["Ксантановая камедь@", 730, null], ["Лайм свежий @", null, 3], ["Лемонграсс (лимонная трава) @", 60, 60],
+["Ликер Адвокат 0,7л @", null, 180], ["Ликер Амаретто San Giorgio 0,7л @", null, 180], ["Ликер Белуга хантинг ягодный 0,5л @", null, 180],
+["Ликер Кофейный Фруко Шульц 0,7л @", null, 180], ["Ликер Персик ГАМБИНИ 0,7л @", null, 180], ["Ликер Трипл Сек ГАМБИНИ 0,7л @", null, 180],
+["Ликер Ягермайстер 0,7л @", null, 180], ["Липа сушеная @", 1095, null], ["Малина с/м @", 730, 10], ["Манго с/м кусочки@", 730, 10],
+["Мармелад Радуга лента @", 600, null], ["Мармеладные фигурки на палочке ФК@", 120, 60], ["Мартини Фиеро 1л @", null, 180], ["Маршмеллоу Гусь, шт @", 180, null],
+["Маршмеллоу Зефир Confectum Rainbow жевательный (ушки) @", 180, null], ["Маршмеллоу крем клубника Волшебная страна @", 420, null],
+["Маршмеллоу Guendy классик белый ванильный @", 540, null], ["Мед гречишный @", 365, 365], ["Мед цветочный натуральный ГОСТ @", 365, 365],
+["Мол. шок. с фундуком и хрустящим тестом ТМ SNAQ FABRIQ 34 г/шт@", 365, null], ["Мол.шок.с кешью и хрустящим тестом ТМ SNAQ FABRIQ 34 г/шт@", 365, null],
+["Молоко 3,2% Летнее утро @", 365, null], ["Мороженое ФК @", 180, null], ["Морс Малиновый ФК @", 365, null], ["Мюсли Matti Малина и ежевика @", null, null],
+["Мята свежая @", null, null], ["Набор для Лимончелло 1 шт 0,490 кг (цедра) ФК @", 360, null], ["Набор для настойки вишня гранат 1 шт 1,6 кг ФК @", 360, null],
+["Набор на овощную настойку 1 шт 0.540 ФК @", 360, null], ["Напиток кокосовый на соевой основе Green Milk Barista @", 365, 4],
+["Напиток миндальный на соевой основе Green Milk @", 365, 4], ["Нектар ананас-яблоко 1л @", 365, 3], ["Нектар апельсин Добрый 1л @", 365, 3],
+["Нектар виноград Добрый 1л @", 365, 3], ["Нектар вишневый Рич 1л @", 365, 3], ["Нектар персик - яблоко 1л @", 365, 3],
+["Панкейк с начин. карамель Caramel, TM \"SNAQ FABRIQ\", 45г/шт @", 270, null], ["Панкейк с начин.\"Малинов.джем\", TM \"SNAQ FABRIQ\", 45г/шт @", 270, null],
+["Паста кокосовая Happy Monkey @", 300, null], ["Паста фисташковая ОРЕХПРОМ @", 365, null], ["Паста шоколадно-ореховая Нутелла/CUISINE R. @", null, 30],
+["Перец душистый горошек METRO Chef @", 730, null], ["Печенье \"BOMBBAR\" с какао неглазир. с начин.со вкус.слив.крема 25г/шт @", 365, null],
+["Печенье (гриб шоколадный) Choco Boy Orion @", 365, null], ["Печенье Савоярди для тирамису I Dolci di Montagna @", 365, null],
+["Печенье OREO ORIGINAL @", 365, null], ["Пиво бут. \"Аббе Блонд\" 0,33 @", 365, null], ["Пиво бут. \"Аббе Брюн\" 0,33 @", 365, null],
+["Пиво бут. \"Францискайнер\" 0,5 @", 365, null], ["Пиво бут. \"Эль Капулько\" 0,4 @", 365, null], ["Пиво бут. Кармелитер Хелл 0,5 @", 365, null],
+["Пиво бут. Кристоффель Блонд 0,33 @", 365, null], ["Пиво бут. Стелла б/а 0,44 @", 365, null], ["Пиво бут.\"Велкопоповицкий козел\" 0,45 светлое @", 365, null],
+["Пиво бут.\"Велкопоповицкий козел\" 0,45 темное @", 365, null], ["Пиво розлив Хугарден 20л @", 180, 10], ["Пиво розлив Шпатен 30л @", 180, 10],
+["Пищевой пенообразователь (Бар) @", 730, null], ["Порошок Таро смесь @", 545, null], ["Посыпка звездочки Ванильное небо @", 730, null],
+["Посыпка сердечки @", 730, null], ["ПФ Ананас очищенный (бар)", null, 30], ["ПФ Ананасовая пена", null, 2], ["ПФ Апельсиновая цедра", null, 10],
+["ПФ Ванильный сахар", null, 30], ["ПФ Грильяж", null, 30], ["ПФ Лаймовый суперджус", null, 5], ["ПФ Морс малиновый", null, 2],
+["ПФ Мята", null, 2], ["ПФ Настойка 7 овощей", null, 90], ["ПФ Настойка Ананас Ваниль на роме", null, 90], ["ПФ Настойка Банан шоколад", null, 30],
+["ПФ Настойка вишня - гранат", null, 90], ["ПФ Настойка Вишня Миндаль на бренди", null, 90], ["ПФ Настойка Ежевика Лайм на джине", null, 90],
+["ПФ Настойка Клубника Базилик на джине", null, 90], ["ПФ Настойка Клубника со сливками", null, 30], ["ПФ Настойка Коровка", null, 30],
+["ПФ Настойка Крем Лимончелло", null, 30], ["ПФ Настойка Лимончелло", null, 90], ["ПФ Настойка Манго Чили на текиле", null, 90],
+["ПФ Настойка маракуйя", null, 90], ["ПФ Настойка на малине", null, 90], ["ПФ Настойка на черной смородине", null, 90],
+["ПФ Настойка соленая карамель", null, 90], ["ПФ Пребатч на лонг айленд", null, 10], ["ПФ Пребатч на Пасадена", null, 5],
+["ПФ Пребатч Тай", null, 5], ["ПФ Сироп Лемонграсс", null, 5], ["ПФ Сироп сахарный", null, 5], ["ПФ Сливки взбитые (белые)", null, 2],
+["ПФ Фисташка измельченная (бар)", null, 5], ["ПФ Чай бергамот (эрл грей)", null, 2], ["ПФ Чай жасмин", null, 2], ["ПФ Чай Каркаде", null, 2],
+["ПФ Чай липа", null, 2], ["Пюре клубника ФК @", 180, 10], ["Пюре маракуйя зам. HQ purée/Agrobar/ArtPuree @", 365, null],
+["Пюре маракуйя ФК @", 180, 10], ["Пюре облепиха ФК @", 360, 10], ["Рич сок Апельсин стекло 0,25 @", 273, null], ["Рич сок Вишня стекло 0,25 @", 365, null],
+["Рич сок Томат стекло 0,25 @", 365, null], ["Рич сок Яблоко стекло 0,25 @", 273, null], ["Рич тоник 0,33 стекло @", 365, null],
+["Рич тоник 1л @", 270, null], ["Рич тоник Биттер лимон 0,33 стекло @", 365, null], ["Розмарин @", null, 2], ["Свекла сушеная натуральная (порошок) @", 540, null],
+["Сироп Амаретто 1 л Монин @", 730, 90], ["Сироп Бабл Гам (Babble Gum) Агробар 1000 мл @", 730, 60], ["Сироп Банан 1 л WTS?! @", 730, 90],
+["Сироп Ваниль 1,0 л WTS?! @", 730, 90], ["Сироп Вишневый @", 730, 90], ["Сироп Зеленая Дыня 1 л Барлайн @", 730, 90],
+["Сироп Кокос 1 л WTS?! @", 730, 90], ["Сироп Лесной орех 1 л WTS?! @", 730, 90], ["Сироп малина ODK @", 730, 90],
+["Сироп Мята перечная ODK @", 730, 90], ["Сироп персик Барлайн @", 730, 90], ["Сироп Сангрия ФК @", 360, 10],
+["Сливки 10% Элакто/Белый город/Эконива @", 180, 2], ["Сливки растительные для взбивания 26% CREAMART пломбир/DallyCream Класси @", 270, 5],
+["Сливки растительные CREAMART 20% @", 180, 5], ["Смесь сухая Фраппе Красный Бархат ODK 1 кг", 730, null], ["Смесь Чай Латте Манго @", 365, null],
+["Сок яблочный Добрый 1л @", 365, 3], ["Сота из глазури (бар) ФК @", 180, 10], ["Стики сахар @", 1440, null], ["Супер джус лимон ФК @", 360, 10],
+["Сырная смесь, порошковая смесь со вкусом 22% @", 365, 30], ["Топпинг Ваниль 1кг пл/б Dolce Rosa @", 730, 30], ["Топпинг Карамель 1кг пл/б Dolce Rosa @", 730, 30],
+["Топпинг Клубника 1кг пл/б Dolce Rosa @", 730, 30], ["Топпинг Черника 1кг пл/б Dolce Rosa @", 730, 30], ["Топпинг Шоколад 1кг пл/б Dolce Rosa/ Барлайн @", 365, 30],
+["Фисташки чищенные @", 14, null], ["Фрукты склад", null, 3], ["Чай Высокогорный травяной @", 730, null], ["Чай Гринфелд @", 1065, null],
+["ЧАЙ Жемчужина дракона с жасмином @", 730, null], ["Чай Лунцзин — Колодец Дракона @", 730, null], ["ЧАЙ Матча Токусен (зеленая) @", 365, null],
+["ЧАЙ Наглый фрукт (фруктовая смесь) @", 730, null], ["ЧАЙ Найсян Улун - молочный @", 730, null], ["ЧАЙ пакет жасмин Newby Ньюби (Саше) шт. @", 1095, null],
+["ЧАЙ пакет зеленый Newby Ньюби (Саше) шт. @", 1095, null], ["ЧАЙ пакет черный Newby Ньюби (Саше) шт. @", 1095, null],
+["ЧАЙ пакет эрл грей Newby Ньюби (Саше) шт. @", 1095, null], ["ЧАЙ Чайная роза - бутоны роз (Мэй Гуй Хуа Бао) @", 1095, null],
+["ЧАЙ Черный с чабрецом @", 730, null], ["Чай Черный цейлон 5,5 гр Новинка @", 730, null], ["Черная смородина с/м @", 730, 10],
+["Шоколад молочный Киндер Макси с мол. начин. 21 г/шт @", 270, null], ["Шоколад молочный Alpen Gold @", 365, null], ["Шпинат листовой свежий @", null, 3],
+["Эскимо на палочке (манго - маракуя - апельсин) ФК@", 180, 60], ["Яблочная кислота@", 730, null], ["Банан в молочном бельгийском шоколаде", 365, null],
+["Лесная земляника в белом бельгийском шоколаде", 365, null], ["Лесная земляника в молочном бельгийском шоколаде", 365, null],
+["Малина в белом и молочном шоколаде", 365, null], ["Малина в белом и молочном шоколаде БЕЗ САХАРА", 365, null],
+["Малина в белом и темном шоколаде", 365, null], ["Малина в белом шоколаде с зеленым чаем матча", 365, null],
+["Малина в клубничном бельгийском шоколаде", 365, null], ["Малина в Фисташковом белом шоколаде", 365, null], ["Варенье из сосновых шишек", 730, 20],
+["Какао \"Шоколадный тарт\"", 545, null], ["Клюква с/м", 365, 10], ["Вино белое Хаус (стекло)", null, 14], ["Вино красное Хаус (стекло)", null, 14],
+["Кола 0,25 стекло @", null, null]
+];
+
+// Автоматическая категоризация номенклатуры из таблицы
+function detectCategory(name) {
+const n = name.toLowerCase();
+if (n.startsWith('пф ')) return 'ПФ и настойки';
+if (n.includes('фк') || n.includes('супер джус') || n.includes('набор для') || n.includes('набор на')) return 'ФК и заготовки';
+if (n.includes('с/м') || n.includes('зам.') || n.includes('мороженое')) return 'Заморозка (с/м)';
+if (n.includes('молоко') || n.includes('сливки') || n.includes('йогурт') || n.includes('green milk')) return 'Молочка и сливки';
+if (n.includes('вино') || n.includes('пиво') || n.includes('ликер') || n.includes('вермут') || n.includes('аперол') || n.includes('аперетив') || n.includes('мартини') || n.includes('белуга') || n.includes('виски')) return 'Вино, пиво и ликеры';
+if (n.includes('сироп') || n.includes('топпинг') || n.includes('кордиал')) return 'Сиропы и топпинги';
+if (n.includes('сок') || n.includes('нектар') || n.includes('кола') || n.includes('вода') || n.includes('бон аква') || n.includes('тоник') || n.includes('добрый') || n.includes('берн') || n.includes('морс')) return 'Напитки и соки';
+return 'Снеки, шоколад и прочее';
+}
+
+const ALL_CATEGORIES = [
+'Все',
+'ПФ и настойки',
+'ФК и заготовки',
+'Напитки и соки',
+'Вино, пиво и ликеры',
+'Молочка и сливки',
+'Сиропы и топпинги',
+'Заморозка (с/м)',
+'Снеки, шоколад и прочее'
+];
+
+// Состояние приложения (активный учет изначально пустой!)
+let appState = {
+catalog: [],
+openedItems: [], // Пусто на старте
+closedItems: [], // Пусто на старте
+history: [],
+notifSettings: {
+enabled: false,
+time: '10:00',
+threshold: 3,
+lastNotifiedDate: ''
+},
+activeTab: 'dashboard',
+openedFilter: 'all',
+closedFilter: 'all',
+catalogCategory: 'Все',
+pendingWriteOff: null, // { type: 'opened'|'closed', id: string }
+resetStep: false
+};
+
+// =====================================================================
+// ИНИЦИАЛИЗАЦИЯ И ХРАНИЛИЩЕ
+// =====================================================================
+function initApp() {
+const saved = localStorage.getItem(STORAGE_KEY);
+if (saved) {
+try {
+const parsed = JSON.parse(saved);
+appState.catalog = Array.isArray(parsed.catalog) && parsed.catalog.length > 0
+? parsed.catalog
+: buildDefaultCatalog();
+appState.openedItems = Array.isArray(parsed.openedItems) ? parsed.openedItems : [];
+appState.closedItems = Array.isArray(parsed.closedItems) ? parsed.closedItems : [];
+appState.history = Array.isArray(parsed.history) ? parsed.history : [];
+if (parsed.notifSettings) {
+appState.notifSettings = { ...appState.notifSettings, ...parsed.notifSettings };
+}
+} catch (e) {
+appState.catalog = buildDefaultCatalog();
+}
+} else {
+appState.catalog = buildDefaultCatalog();
+saveState();
+}
+
+updateHeaderClock();
+syncNotificationControlsUI();
+renderCatalogCategories();
+refreshUI();
+checkAndTriggerScheduledNotifications(false);
+
+setInterval(() => {
+updateHeaderClock();
+checkAndTriggerScheduledNotifications(false);
+}, 60000);
+}
+
+function buildDefaultCatalog() {
+return RAW_CATALOG_249.map((row, idx) => ({
+id: 'cat-' + (idx + 1),
+name: row[0],
+closedDays: row[1],
+openedDays: row[2],
+category: detectCategory(row[0])
+}));
+}
+
+function saveState() {
+try {
+localStorage.setItem(STORAGE_KEY, JSON.stringify({
+catalog: appState.catalog,
+openedItems: appState.openedItems,
+closedItems: appState.closedItems,
+history: appState.history,
+notifSettings: appState.notifSettings
+}));
+} catch (e) {
+showToast('Ошибка сохранения в память телефона', 'error');
+}
+}
+
+function updateHeaderClock() {
+const now = new Date();
+const str = now.toLocaleDateString('ru-RU', {
+weekday: 'short',
+day: 'numeric',
+month: 'long'
+});
+document.getElementById('header-date').textContent = str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+// =====================================================================
+// КАЛЕНДАРНАЯ МАТЕМАТИКА (ТОЧНЫЙ ПОДСЧЕТ ДНЕЙ КАК В ТАБЛИЦЕ)
+// =====================================================================
+function getTodayStr() {
+const d = new Date();
+const pad = (n) => String(n).padStart(2, '0');
+return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function addDaysToDateStr(dateStr, days) {
+const [y, m, d] = dateStr.split('-').map(Number);
+const dt = new Date(y, m - 1, d);
+dt.setDate(dt.getDate() + Number(days));
+const pad = (n) => String(n).padStart(2, '0');
+return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+}
+
+function calcDaysLeft(expiryDateStr) {
+if (!expiryDateStr) return 9999;
+const now = new Date();
+const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+const [y, m, d] = expiryDateStr.split('-').map(Number);
+const expMidnight = new Date(y, m - 1, d).getTime();
+return Math.round((expMidnight - todayMidnight) / 86400000);
+}
+
+function formatRuDate(dateStr) {
+if (!dateStr) return '—';
+const [y, m, d] = dateStr.split('-');
+return `${d}.${m}.${y}`;
+}
+
+function getUrgencyMeta(daysLeft) {
+if (daysLeft < 0) {
+return {
+level: 'purple',
+badge: `ПРОСРОЧЕНО (${Math.abs(daysLeft)} дн.)`,
+shortText: `Просрочено на ${Math.abs(daysLeft)} дн.`,
+borderClass: 'border-purple-500/85',
+bgClass: 'bg-gradient-to-r from-purple-900/70 to-[#131A26]',
+stripeClass: 'bg-purple-400',
+pillClass: 'bg-purple-500/35 text-purple-200 border-purple-400/65',
+textClass: 'text-purple-300'
+};
+}
+if (daysLeft === 0) {
+return {
+level: 'red',
+badge: 'СЕГОДНЯ (0 ДН.)',
+shortText: 'Истекает сегодня!',
+borderClass: 'border-rose-500/80',
+bgClass: 'bg-gradient-to-r from-rose-900/60 to-[#131A26]',
+stripeClass: 'bg-rose-400',
+pillClass: 'bg-rose-500/35 text-rose-200 border-rose-400/60',
+textClass: 'text-rose-300'
+};
+}
+if (daysLeft <= 3) {
+return {
+level: 'red',
+badge: daysLeft === 1 ? 'ЗАВТРА (1 ДН.)' : `ОСТАЛОСЬ ${daysLeft} ДН.`,
+shortText: daysLeft === 1 ? 'Остался 1 день' : `Осталось ${daysLeft} дн.`,
+borderClass: 'border-rose-500/70',
+bgClass: 'bg-gradient-to-r from-rose-900/50 to-[#131A26]',
+stripeClass: 'bg-rose-400',
+pillClass: 'bg-rose-500/35 text-rose-200 border-rose-400/55',
+textClass: 'text-rose-300'
+};
+}
+if (daysLeft <= 14) {
+return {
+level: 'orange',
+badge: `ОСТАЛОСЬ ${daysLeft} ДН.`,
+shortText: `Осталось ${daysLeft} дн.`,
+borderClass: 'border-orange-500/70',
+bgClass: 'bg-gradient-to-r from-orange-900/50 to-[#131A26]',
+stripeClass: 'bg-orange-400',
+pillClass: 'bg-orange-500/35 text-orange-200 border-orange-400/55',
+textClass: 'text-orange-300'
+};
+}
+return {
+level: 'emerald',
+badge: `ОСТАЛОСЬ ${daysLeft} ДН.`,
+shortText: `Осталось ${daysLeft} дн.`,
+borderClass: 'border-emerald-500/45',
+bgClass: 'bg-gradient-to-r from-emerald-950/45 to-[#131A26]',
+stripeClass: 'bg-emerald-400',
+pillClass: 'bg-emerald-500/30 text-emerald-200 border-emerald-400/45',
+textClass: 'text-emerald-300'
+};
+}
+
+// =====================================================================
+// ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК И ОБНОВЛЕНИЕ ИНТЕРФЕЙСА
+// =====================================================================
+function switchTab(tab) {
+appState.activeTab = tab;
+['dashboard', 'opened', 'closed', 'catalog'].forEach(t => {
+const sec = document.getElementById('view-' + t);
+const btn = document.getElementById('nav-' + t);
+if (t === tab) {
+sec.classList.remove('hidden');
+btn.classList.remove('text-slate-400');
+btn.classList.add('text-amber-400');
+} else {
+sec.classList.add('hidden');
+btn.classList.remove('text-amber-400');
+btn.classList.add('text-slate-400');
+}
+});
+refreshUI();
+}
+
+function refreshUI() {
+updateNavBadges();
+if (appState.activeTab === 'dashboard') renderDashboard();
+if (appState.activeTab === 'opened') renderOpenedTab();
+if (appState.activeTab === 'closed') renderClosedTab();
+if (appState.activeTab === 'catalog') renderCatalogTab();
+}
+
+function updateNavBadges() {
+const bOpened = document.getElementById('nav-badge-opened');
+if (appState.openedItems.length > 0) {
+bOpened.textContent = appState.openedItems.length;
+bOpened.classList.remove('hidden');
+} else {
+bOpened.classList.add('hidden');
+}
+
+const bClosed = document.getElementById('nav-badge-closed');
+if (appState.closedItems.length > 0) {
+bClosed.textContent = appState.closedItems.length;
+bClosed.classList.remove('hidden');
+} else {
+bClosed.classList.add('hidden');
+}
+
+// Счетчик срочных позиций на колокольчике в шапке
+const urgentCount = getUrgentItemsForNotification().length;
+const headerDot = document.getElementById('header-notif-dot');
+if (headerDot) {
+if (urgentCount > 0) {
+headerDot.textContent = urgentCount;
+headerDot.classList.remove('hidden');
+} else {
+headerDot.classList.add('hidden');
+}
+}
+}
+
+// =====================================================================
+// СИСТЕМА УВЕДОМЛЕНИЙ (PUSH + ВНУТРЕННИЙ ЦЕНТР + ЗВУК)
+// =====================================================================
+function getUrgentItemsForNotification() {
+const maxDays = Number(appState.notifSettings.threshold ?? 3);
+const urgent = [];
+
+appState.openedItems.forEach(item => {
+const daysLeft = calcDaysLeft(item.expiryDate);
+if (daysLeft <= maxDays) {
+urgent.push({ ...item, type: 'Вскрыт', daysLeft });
+}
+});
+
+appState.closedItems.forEach(item => {
+const daysLeft = calcDaysLeft(item.expiryDate);
+if (daysLeft <= maxDays) {
+urgent.push({ ...item, type: 'Закрыт', daysLeft });
+}
+});
+
+return urgent.sort((a, b) => a.daysLeft - b.daysLeft);
+}
+
+function syncNotificationControlsUI() {
+const timeInput = document.getElementById('notif-time-input');
+const threshInput = document.getElementById('notif-threshold-input');
+const statusLabel = document.getElementById('notif-status-label');
+const toggleBtn = document.getElementById('notif-toggle-btn');
+
+if (timeInput) timeInput.value = appState.notifSettings.time || '10:00';
+if (threshInput) threshInput.value = String(appState.notifSettings.threshold ?? 3);
+
+const supported = 'Notification' in window;
+const perm = supported ? Notification.permission : 'unsupported';
+
+if (!supported) {
+if (statusLabel) statusLabel.textContent = 'Системные пуши не поддерживаются в этом окне';
+if (toggleBtn) toggleBtn.textContent = appState.notifSettings.enabled ? 'Вкл (внутри)' : 'Включить';
+return;
+}
+
+if (perm === 'granted' && appState.notifSettings.enabled) {
+if (statusLabel) statusLabel.textContent = `Активны • каждый день в ${appState.notifSettings.time}`;
+if (toggleBtn) {
+toggleBtn.textContent = 'Активно ✓';
+toggleBtn.className = 'tap-btn px-3.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-extrabold text-xs shrink-0';
+}
+} else if (perm === 'denied') {
+if (statusLabel) statusLabel.textContent = 'Заблокированы в настройках браузера/телефона';
+if (toggleBtn) {
+toggleBtn.textContent = 'Заблокировано';
+toggleBtn.className = 'tap-btn px-3.5 py-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 font-extrabold text-xs shrink-0';
+}
+} else {
+if (statusLabel) statusLabel.textContent = 'Нажмите, чтобы разрешить пуш-уведомления';
+if (toggleBtn) {
+toggleBtn.textContent = 'Включить';
+toggleBtn.className = 'tap-btn px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shrink-0';
+}
+}
+}
+
+async function toggleNotificationsPermission() {
+if (!('Notification' in window)) {
+appState.notifSettings.enabled = !appState.notifSettings.enabled;
+saveState();
+syncNotificationControlsUI();
+showToast(appState.notifSettings.enabled ? 'Внутренние напоминания включены' : 'Напоминания выключены', 'info');
+return;
+}
+
+if (Notification.permission === 'denied') {
+showToast('Разрешите уведомления в настройках Safari / Chrome для этого сайта', 'error');
+return;
+}
+
+if (Notification.permission === 'granted') {
+appState.notifSettings.enabled = !appState.notifSettings.enabled;
+saveState();
+syncNotificationControlsUI();
+showToast(appState.notifSettings.enabled ? 'Уведомления включены' : 'Уведомления поставлены на паузу', 'success');
+return;
+}
+
+try {
+const res = await Notification.requestPermission();
+if (res === 'granted') {
+appState.notifSettings.enabled = true;
+saveState();
+syncNotificationControlsUI();
+showToast('Уведомления успешно подключены!', 'success');
+sendSystemPush('BarTerm подключен', 'Мы будем предупреждать об истекающих сроках годности в баре.');
+} else {
+syncNotificationControlsUI();
+showToast('Доступ к уведомлениям не выдан', 'error');
+}
+} catch (e) {
+showToast('Не удалось запросить разрешение', 'error');
+}
+}
+
+function saveNotificationSettings() {
+const t = document.getElementById('notif-time-input').value || '10:00';
+const th = parseInt(document.getElementById('notif-threshold-input').value, 10);
+appState.notifSettings.time = t;
+appState.notifSettings.threshold = isNaN(th) ? 3 : th;
+saveState();
+syncNotificationControlsUI();
+updateNavBadges();
+showToast(`Настройки сохранены (${t})`, 'success');
+}
+
+function playAlertBeep() {
+try {
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+if (!AudioCtx) return;
+const ctx = new AudioCtx();
+const osc = ctx.createOscillator();
+const gain = ctx.createGain();
+osc.type = 'sine';
+osc.frequency.setValueAtTime(880, ctx.currentTime);
+osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.12);
+gain.gain.setValueAtTime(0.08, ctx.currentTime);
+gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+osc.connect(gain);
+gain.connect(ctx.destination);
+osc.start();
+osc.stop(ctx.currentTime + 0.36);
+} catch (e) {}
+}
+
+function sendSystemPush(title, body) {
+playAlertBeep();
+if ('Notification' in window && Notification.permission === 'granted') {
+try {
+const n = new Notification(title, {
+body,
+tag: 'barterm-expiry-alert',
+renotify: true
+});
+n.onclick = () => {
+window.focus();
+openNotificationsModal();
+};
+return true;
+} catch (e) {
+return false;
+}
+}
+return false;
+}
+
+function sendTestNotification() {
+const urgent = getUrgentItemsForNotification();
+const title = urgent.length > 0
+? `BarTerm: срочных позиций — ${urgent.length}`
+: 'BarTerm: проверка уведомлений';
+const body = urgent.length > 0
+? `Первая: ${urgent[0].name} (${getUrgencyMeta(urgent[0].daysLeft).shortText})`
+: 'Уведомления работают! Сейчас просроченных и горящих товаров нет.';
+
+const pushed = sendSystemPush(title, body);
+showToast(pushed ? 'Системное уведомление отправлено!' : body, 'info');
+}
+
+function checkAndTriggerScheduledNotifications(force = false) {
+const urgent = getUrgentItemsForNotification();
+if (urgent.length === 0) return;
+
+const today = getTodayStr();
+const now = new Date();
+const [targetH, targetM] = (appState.notifSettings.time || '10:00').split(':').map(Number);
+const currentMinutes = now.getHours() * 60 + now.getMinutes();
+const targetMinutes = (targetH || 10) * 60 + (targetM || 0);
+
+if (!force) {
+if (!appState.notifSettings.enabled) return;
+if (appState.notifSettings.lastNotifiedDate === today) return;
+if (currentMinutes < targetMinutes) return;
+}
+
+appState.notifSettings.lastNotifiedDate = today;
+saveState();
+
+const expiredCount = urgent.filter(i => i.daysLeft < 0).length;
+const title = expiredCount > 0
+? `BarTerm: просрочено ${expiredCount}, всего срочных ${urgent.length}`
+: `BarTerm: истекает срок у ${urgent.length} поз.`;
+const previewNames = urgent.slice(0, 3).map(i => `• ${i.name} (${getUrgencyMeta(i.daysLeft).shortText})`).join('\n');
+
+sendSystemPush(title, previewNames);
+showToast(title, 'error');
+}
+
+function openNotificationsModal() {
+const urgent = getUrgentItemsForNotification();
+const listBox = document.getElementById('notif-modal-list');
+const sub = document.getElementById('notif-modal-sub');
+
+sub.textContent = urgent.length > 0
+? `Найдено ${urgent.length} поз. (порог ≤ ${appState.notifSettings.threshold} дн.)`
+: 'Срочных и просроченных позиций нет';
+
+if (urgent.length === 0) {
+listBox.innerHTML = `
+<div class="bg-[#0B0F17] border border-slate-800 rounded-2xl p-6 text-center">
+<i class="ph-bold ph-check-circle text-3xl text-emerald-400 mb-2"></i>
+<p class="text-xs font-bold text-white">Всё в порядке!</p>
+<p class="text-[11px] text-slate-400 mt-1">Позиций с истекающим сроком по выбранному порогу сейчас нет.</p>
+</div>
+`;
+} else {
+listBox.innerHTML = urgent.map(item => {
+const meta = getUrgencyMeta(item.daysLeft);
+const targetTab = item.type === 'Вскрыт' ? 'opened' : 'closed';
+return `
+<div onclick="closeModal('notifications-modal'); switchTab('${targetTab}');" class="cursor-pointer ${meta.bgClass} border ${meta.borderClass} rounded-2xl p-3 flex items-center justify-between gap-2.5">
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${meta.pillClass}">${meta.badge}</span>
+<span class="text-[10px] text-slate-400">${item.type}</span>
+</div>
+<p class="text-xs font-bold text-white truncate mt-1">${escapeHtml(item.name)}</p>
+<p class="text-[11px] ${meta.textClass} font-semibold mt-0.5">Годен до: ${formatRuDate(item.expiryDate)}</p>
+</div>
+<i class="ph-bold ph-caret-right text-slate-400 shrink-0"></i>
+</div>
+`;
+}).join('');
+}
+
+document.getElementById('notifications-modal').classList.remove('hidden');
+}
+
+// =====================================================================
+// ЭКРАН 1: ИНФОРМАЦИЯ (СТАТИЧНЫЙ ЭКРАН СПРАВКИ)
+// =====================================================================
+function renderDashboard() {
+// Экран «Информация» содержит описание и инструкцию
+}
+
+// =====================================================================
+// ЭКРАН 2: ВСКРЫТЫЕ ПОЗИЦИИ
+// =====================================================================
+function renderOpenedTab() {
+const query = (document.getElementById('search-opened').value || '').toLowerCase().trim();
+let list = appState.openedItems.map(item => ({
+...item,
+daysLeft: calcDaysLeft(item.expiryDate)
+}));
+
+if (query) {
+list = list.filter(i =>
+i.name.toLowerCase().includes(query)
+);
+}
+
+list.sort((a, b) => a.daysLeft - b.daysLeft);
+
+const box = document.getElementById('opened-list-container');
+if (list.length === 0) {
+box.innerHTML = `
+<div class="bg-[#131A26] border border-slate-800 rounded-3xl p-8 text-center mt-2">
+<div class="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center mx-auto mb-3">
+<i class="ph-bold ph-lock-open text-2xl"></i>
+</div>
+<h3 class="text-sm font-extrabold text-white">Список вскрытых пуст</h3>
+<p class="text-xs text-slate-400 mt-1 max-w-xs mx-auto">Выберите позицию из вашего справочника (249 товаров), чтобы зафиксировать дату вскрытия.</p>
+<button onclick="openActionModal('open')" class="tap-btn mt-4 bg-amber-500 text-slate-950 font-extrabold text-xs px-5 py-3 rounded-xl">
++ Вскрыть первую позицию
+</button>
+</div>
+`;
+return;
+}
+
+box.innerHTML = list.map(item => buildOpenedCardHTML(item)).join('');
+}
+
+function buildOpenedCardHTML(item) {
+const meta = getUrgencyMeta(item.daysLeft);
+return `
+<div class="relative overflow-hidden ${meta.bgClass} border ${meta.borderClass} rounded-2xl p-3.5 shadow-sm">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 ${meta.stripeClass}"></div>
+<div class="pl-2">
+<div class="flex items-center justify-between gap-2">
+<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider border ${meta.pillClass}">
+${meta.badge}
+</span>
+<span class="text-[11px] text-slate-400">${escapeHtml(item.category || '')}</span>
+</div>
+
+<h4 class="text-sm sm:text-base font-bold text-white mt-1.5 leading-snug">${escapeHtml(item.name)}</h4>
+
+<div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+<span class="font-bold ${meta.textClass}">
+Годен до: ${formatRuDate(item.expiryDate)}
+</span>
+<span class="text-[11px] text-slate-400">
+Вскрыт: ${formatRuDate(item.openedDate)} (${item.shelfDays} дн.)
+</span>
+</div>
+
+<div class="mt-3 pt-2.5 border-t border-slate-800/80 flex gap-2">
+<button onclick="openEditItemModal('opened', '${item.id}')" class="tap-btn w-3/4 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-700/80 transition">
+<i class="ph-bold ph-calendar-blank text-amber-400 text-base"></i>
+<span>Изменить дату</span>
+</button>
+<button onclick="promptWriteOff('opened', '${item.id}')" title="Удалить" aria-label="Удалить" class="tap-btn w-1/4 py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-bold text-xs flex items-center justify-center transition">
+<i class="ph-bold ph-trash text-base"></i>
+</button>
+</div>
+</div>
+</div>
+`;
+}
+
+// =====================================================================
+// ЭКРАН 3: ЗАКРЫТЫЕ ТОВАРЫ (ПРОИЗВОДИТЕЛЬ)
+// =====================================================================
+function renderClosedTab() {
+const query = (document.getElementById('search-closed').value || '').toLowerCase().trim();
+let list = appState.closedItems.map(item => ({
+...item,
+daysLeft: calcDaysLeft(item.expiryDate)
+}));
+
+if (query) {
+list = list.filter(i =>
+i.name.toLowerCase().includes(query)
+);
+}
+
+list.sort((a, b) => a.daysLeft - b.daysLeft);
+
+const box = document.getElementById('closed-list-container');
+if (list.length === 0) {
+box.innerHTML = `
+<div class="bg-[#131A26] border border-slate-800 rounded-3xl p-8 text-center mt-2">
+<div class="w-12 h-12 rounded-2xl bg-sky-500/15 text-sky-400 flex items-center justify-center mx-auto mb-3">
+<i class="ph-bold ph-package text-2xl"></i>
+</div>
+<h3 class="text-sm font-extrabold text-white">Закрытых товаров нет</h3>
+<p class="text-xs text-slate-400 mt-1 max-w-xs mx-auto">Добавляйте партии при приемке товара — приложение рассчитает срок годности и напомнит за 30 дней.</p>
+<button onclick="openActionModal('closed')" class="tap-btn mt-4 bg-sky-500 text-slate-950 font-extrabold text-xs px-5 py-3 rounded-xl">
++ Принять закрытый товар
+</button>
+</div>
+`;
+return;
+}
+
+box.innerHTML = list.map(item => buildClosedCardHTML(item)).join('');
+}
+
+function buildClosedCardHTML(item) {
+const meta = getUrgencyMeta(item.daysLeft);
+return `
+<div class="relative overflow-hidden ${meta.bgClass} border ${meta.borderClass} rounded-2xl p-3.5 shadow-sm">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 ${meta.stripeClass}"></div>
+<div class="pl-2">
+<div class="flex items-center justify-between gap-2">
+<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider border ${meta.pillClass}">
+${meta.badge}
+</span>
+<span class="text-[11px] text-slate-400">${escapeHtml(item.category || '')}</span>
+</div>
+
+<h4 class="text-sm sm:text-base font-bold text-white mt-1.5 leading-snug">${escapeHtml(item.name)}</h4>
+
+<div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+<span class="font-bold ${meta.textClass}">
+Годен до: ${formatRuDate(item.expiryDate)}
+</span>
+<span class="text-[11px] text-slate-400">
+${item.prodDate ? `Произв.: ${formatRuDate(item.prodDate)}` : 'По дате упаковки'}
+</span>
+</div>
+
+<div class="mt-3 pt-2.5 border-t border-slate-800/80 flex gap-2">
+<button onclick="openEditItemModal('closed', '${item.id}')" class="tap-btn w-3/4 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-700/80 transition">
+<i class="ph-bold ph-calendar-blank text-sky-400 text-base"></i>
+<span>Изменить дату</span>
+</button>
+<button onclick="promptWriteOff('closed', '${item.id}')" title="Удалить" aria-label="Удалить" class="tap-btn w-1/4 py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-bold text-xs flex items-center justify-center transition">
+<i class="ph-bold ph-trash text-base"></i>
+</button>
+</div>
+</div>
+</div>
+`;
+}
+
+// =====================================================================
+// ЭКРАН 4: СПРАВОЧНИК (249 ПОЗИЦИЙ)
+// =====================================================================
+function renderCatalogCategories() {
+const box = document.getElementById('catalog-categories');
+box.innerHTML = ALL_CATEGORIES.map(cat => {
+const active = appState.catalogCategory === cat;
+return `
+<button onclick="setCatalogCategory('${escapeHtml(cat)}')" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${active ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-[#131A26] text-slate-400 border-slate-800 hover:text-white'}">
+${escapeHtml(cat)}
+</button>
+`;
+}).join('');
+}
+
+function setCatalogCategory(cat) {
+appState.catalogCategory = cat;
+renderCatalogCategories();
+renderCatalogTab();
+}
+
+function renderCatalogTab() {
+const input = document.getElementById('search-catalog');
+const clearBtn = document.getElementById('clear-cat-search');
+const query = (input.value || '').toLowerCase().trim();
+clearBtn.classList.toggle('hidden', !query);
+
+let list = appState.catalog;
+if (appState.catalogCategory !== 'Все') {
+list = list.filter(i => i.category === appState.catalogCategory);
+}
+if (query) {
+list = list.filter(i => i.name.toLowerCase().includes(query));
+}
+
+document.getElementById('catalog-subtitle').textContent = `Показано ${list.length} из ${appState.catalog.length} позиций`;
+
+const box = document.getElementById('catalog-list-container');
+if (list.length === 0) {
+box.innerHTML = `<p class="text-center text-xs text-slate-500 py-8">Ничего не найдено по вашему запросу</p>`;
+return;
+}
+
+box.innerHTML = list.map(item => `
+<div class="bg-[#131A26] border border-slate-800/90 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+<div class="min-w-0 flex-1">
+<span class="text-[10px] font-bold text-slate-400">${escapeHtml(item.category)}</span>
+<h4 class="text-xs sm:text-sm font-bold text-white leading-snug mt-0.5">${escapeHtml(item.name)}</h4>
+<div class="flex flex-wrap gap-2 mt-1.5 text-[11px]">
+<span class="px-2 py-0.5 rounded-md bg-slate-800/90 text-slate-300 border border-slate-700/70">
+Закрытый: <strong class="text-sky-400">${item.closedDays ? item.closedDays + ' дн.' : '—'}</strong>
+</span>
+<span class="px-2 py-0.5 rounded-md bg-slate-800/90 text-slate-300 border border-slate-700/70">
+Вскрытый: <strong class="text-amber-400">${item.openedDays ? item.openedDays + ' дн.' : '—'}</strong>
+</span>
+</div>
+</div>
+<div class="flex flex-col gap-1.5 shrink-0">
+<button onclick="quickOpenFromCatalog('${item.id}')" class="tap-btn px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 text-[11px] font-extrabold">
++ Вскрыть
+</button>
+<button onclick="openCatalogEditModal('${item.id}')" class="tap-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold">
+Норма
+</button>
+</div>
+</div>
+`).join('');
+}
+
+function quickOpenFromCatalog(catId) {
+const item = appState.catalog.find(c => c.id === catId);
+if (!item) return;
+openActionModal('open', item);
+}
+
+// =====================================================================
+// МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ / ВСКРЫТИЯ ПОЗИЦИИ
+// =====================================================================
+let closedInputMode = 'prod';
+
+function openActionModal(mode, prefillCatalogItem = null) {
+document.getElementById('am-mode').value = mode;
+const isOpen = mode === 'open';
+
+document.getElementById('am-title').textContent = isOpen ? 'Вскрыть позицию' : 'Принять закрытый товар';
+document.getElementById('am-icon').className = isOpen ? 'ph-bold ph-lock-open text-lg' : 'ph-bold ph-package text-lg';
+document.getElementById('am-icon-box').className = isOpen
+? 'w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center'
+: 'w-8 h-8 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center';
+document.getElementById('am-submit-btn').className = isOpen
+? 'flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs'
+: 'flex-1 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs';
+
+document.getElementById('am-open-fields').classList.toggle('hidden', !isOpen);
+document.getElementById('am-closed-fields').classList.toggle('hidden', isOpen);
+document.getElementById('am-suggestions').classList.add('hidden');
+
+const today = getTodayStr();
+document.getElementById('am-open-date').value = today;
+document.getElementById('am-prod-date').value = today;
+document.getElementById('am-exp-date').value = '';
+setClosedInputMode('prod');
+
+if (prefillCatalogItem) {
+document.getElementById('am-name-input').value = prefillCatalogItem.name;
+document.getElementById('am-open-days').value = prefillCatalogItem.openedDays || '';
+document.getElementById('am-closed-days').value = prefillCatalogItem.closedDays || '';
+} else {
+document.getElementById('am-name-input').value = '';
+document.getElementById('am-open-days').value = '';
+document.getElementById('am-closed-days').value = '';
+}
+
+updateActionPreview();
+document.getElementById('action-modal').classList.remove('hidden');
+}
+
+function setClosedInputMode(cMode) {
+closedInputMode = cMode;
+const btnProd = document.getElementById('am-cmode-prod');
+const btnExp = document.getElementById('am-cmode-exp');
+document.getElementById('am-cprod-box').classList.toggle('hidden', cMode !== 'prod');
+document.getElementById('am-cexp-box').classList.toggle('hidden', cMode !== 'exp');
+
+if (cMode === 'prod') {
+btnProd.className = 'py-1.5 px-2 rounded-lg text-xs font-bold bg-sky-500 text-slate-950 transition';
+btnExp.className = 'py-1.5 px-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+} else {
+btnExp.className = 'py-1.5 px-2 rounded-lg text-xs font-bold bg-sky-500 text-slate-950 transition';
+btnProd.className = 'py-1.5 px-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+}
+updateActionPreview();
+}
+
+function onActionNameInput() {
+const val = (document.getElementById('am-name-input').value || '').toLowerCase().trim();
+const box = document.getElementById('am-suggestions');
+if (!val) {
+box.classList.add('hidden');
+return;
+}
+const matches = appState.catalog.filter(c => c.name.toLowerCase().includes(val)).slice(0, 12);
+if (matches.length === 0) {
+box.classList.add('hidden');
+return;
+}
+box.innerHTML = matches.map(m => `
+<button type="button" onclick="selectActionSuggestion('${m.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-slate-800/80 transition flex items-center justify-between gap-2">
+<span class="text-xs font-semibold text-white truncate">${escapeHtml(m.name)}</span>
+<span class="text-[10px] text-slate-400 shrink-0">
+${m.openedDays ? `вскр: ${m.openedDays}д` : ''} ${m.closedDays ? `закр: ${m.closedDays}д` : ''}
+</span>
+</button>
+`).join('');
+box.classList.remove('hidden');
+}
+
+function selectActionSuggestion(catId) {
+const item = appState.catalog.find(c => c.id === catId);
+if (!item) return;
+document.getElementById('am-name-input').value = item.name;
+if (item.openedDays) document.getElementById('am-open-days').value = item.openedDays;
+if (item.closedDays) document.getElementById('am-closed-days').value = item.closedDays;
+document.getElementById('am-suggestions').classList.add('hidden');
+updateActionPreview();
+}
+
+function updateActionPreview() {
+const mode = document.getElementById('am-mode').value;
+let exp = null;
+
+if (mode === 'open') {
+const od = document.getElementById('am-open-date').value;
+const days = parseInt(document.getElementById('am-open-days').value, 10);
+if (od && days > 0) exp = addDaysToDateStr(od, days);
+} else {
+if (closedInputMode === 'prod') {
+const pd = document.getElementById('am-prod-date').value;
+const days = parseInt(document.getElementById('am-closed-days').value, 10);
+if (pd && days > 0) exp = addDaysToDateStr(pd, days);
+} else {
+exp = document.getElementById('am-exp-date').value || null;
+}
+}
+
+const dateEl = document.getElementById('am-preview-date');
+const badgeEl = document.getElementById('am-preview-badge');
+if (!exp) {
+dateEl.textContent = 'Укажите дату и срок';
+badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400';
+badgeEl.textContent = '—';
+return;
+}
+
+const daysLeft = calcDaysLeft(exp);
+const meta = getUrgencyMeta(daysLeft);
+dateEl.textContent = formatRuDate(exp);
+badgeEl.className = `px-2.5 py-1 rounded-lg text-xs font-extrabold border ${meta.pillClass}`;
+badgeEl.textContent = meta.shortText;
+}
+
+function submitActionForm(e) {
+e.preventDefault();
+const mode = document.getElementById('am-mode').value;
+const name = document.getElementById('am-name-input').value.trim();
+if (!name) return;
+
+const catMatch = appState.catalog.find(c => c.name.toLowerCase() === name.toLowerCase());
+const category = catMatch ? catMatch.category : detectCategory(name);
+
+if (mode === 'open') {
+const openedDate = document.getElementById('am-open-date').value;
+const shelfDays = parseInt(document.getElementById('am-open-days').value, 10);
+if (!openedDate || !shelfDays || shelfDays <= 0) {
+showToast('Укажите дату вскрытия и срок хранения в днях', 'error');
+return;
+}
+const expiryDate = addDaysToDateStr(openedDate, shelfDays);
+appState.openedItems.unshift({
+id: 'op-' + Date.now(),
+name,
+category,
+openedDate,
+shelfDays,
+expiryDate
+});
+saveState();
+closeModal('action-modal');
+switchTab('opened');
+showToast(`Вскрыто: ${name}`, 'success');
+} else {
+let expiryDate = null;
+let prodDate = null;
+let shelfDays = null;
+
+if (closedInputMode === 'prod') {
+prodDate = document.getElementById('am-prod-date').value;
+shelfDays = parseInt(document.getElementById('am-closed-days').value, 10);
+if (!prodDate || !shelfDays || shelfDays <= 0) {
+showToast('Укажите дату производства и срок годности', 'error');
+return;
+}
+expiryDate = addDaysToDateStr(prodDate, shelfDays);
+} else {
+expiryDate = document.getElementById('am-exp-date').value;
+if (!expiryDate) {
+showToast('Укажите дату «Годен до»', 'error');
+return;
+}
+}
+
+appState.closedItems.unshift({
+id: 'cl-' + Date.now(),
+name,
+category,
+prodDate,
+shelfDays,
+expiryDate
+});
+saveState();
+closeModal('action-modal');
+switchTab('closed');
+showToast(`Принято: ${name}`, 'success');
+}
+}
+
+// =====================================================================
+// РЕДАКТИРОВАНИЕ ДАТ, УДАЛЕНИЕ, ЖУРНАЛ, РЕДАКТИРОВАНИЕ СПРАВОЧНИКА И БЭКАПЫ
+// =====================================================================
+function openEditItemModal(type, id) {
+const arr = type === 'opened' ? appState.openedItems : appState.closedItems;
+const item = arr.find(i => i.id === id);
+if (!item) return;
+
+document.getElementById('ei-type').value = type;
+document.getElementById('ei-id').value = id;
+document.getElementById('ei-item-name').textContent = item.name;
+
+const openFields = document.getElementById('ei-open-fields');
+const closedFields = document.getElementById('ei-closed-fields');
+
+if (type === 'opened') {
+openFields.classList.remove('hidden');
+closedFields.classList.add('hidden');
+document.getElementById('ei-open-date').value = item.openedDate || getTodayStr();
+document.getElementById('ei-open-days').value = item.shelfDays || '';
+} else {
+openFields.classList.add('hidden');
+closedFields.classList.remove('hidden');
+const prodRow = document.getElementById('ei-closed-prod-row');
+if (item.prodDate && item.shelfDays) {
+prodRow.classList.remove('hidden');
+document.getElementById('ei-prod-date').value = item.prodDate;
+document.getElementById('ei-closed-days').value = item.shelfDays;
+} else {
+prodRow.classList.add('hidden');
+document.getElementById('ei-prod-date').value = '';
+document.getElementById('ei-closed-days').value = '';
+}
+document.getElementById('ei-expiry-date').value = item.expiryDate || '';
+}
+
+updateEditItemPreview(true);
+document.getElementById('edit-item-modal').classList.remove('hidden');
+}
+
+function updateEditItemPreview(keepExistingExpiry = false) {
+const type = document.getElementById('ei-type').value;
+let exp = null;
+
+if (type === 'opened') {
+const openDate = document.getElementById('ei-open-date').value;
+const days = parseInt(document.getElementById('ei-open-days').value, 10);
+if (openDate && days > 0) {
+exp = addDaysToDateStr(openDate, days);
+}
+} else {
+const prodRowHidden = document.getElementById('ei-closed-prod-row').classList.contains('hidden');
+if (!prodRowHidden && !keepExistingExpiry) {
+const prodDate = document.getElementById('ei-prod-date').value;
+const days = parseInt(document.getElementById('ei-closed-days').value, 10);
+if (prodDate && days > 0) {
+exp = addDaysToDateStr(prodDate, days);
+document.getElementById('ei-expiry-date').value = exp;
+}
+} else {
+exp = document.getElementById('ei-expiry-date').value || null;
+}
+}
+
+const dateEl = document.getElementById('ei-preview-date');
+const badgeEl = document.getElementById('ei-preview-badge');
+if (!exp) {
+dateEl.textContent = 'Укажите корректную дату';
+badgeEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400';
+badgeEl.textContent = '—';
+return;
+}
+
+const daysLeft = calcDaysLeft(exp);
+const meta = getUrgencyMeta(daysLeft);
+dateEl.textContent = formatRuDate(exp);
+badgeEl.className = `px-2.5 py-1 rounded-lg text-xs font-extrabold border ${meta.pillClass}`;
+badgeEl.textContent = meta.shortText;
+}
+
+function handleExplicitEditExpiry() {
+const exp = document.getElementById('ei-expiry-date').value;
+const dateEl = document.getElementById('ei-preview-date');
+const badgeEl = document.getElementById('ei-preview-badge');
+if (!exp) return;
+const daysLeft = calcDaysLeft(exp);
+const meta = getUrgencyMeta(daysLeft);
+dateEl.textContent = formatRuDate(exp);
+badgeEl.className = `px-2.5 py-1 rounded-lg text-xs font-extrabold border ${meta.pillClass}`;
+badgeEl.textContent = meta.shortText;
+}
+
+function handleExplicitEditExpiry() {
+const exp = document.getElementById('ei-expiry-date').value;
+const dateEl = document.getElementById('ei-preview-date');
+const badgeEl = document.getElementById('ei-preview-badge');
+if (!exp) return;
+const daysLeft = calcDaysLeft(exp);
+const meta = getUrgencyMeta(daysLeft, 30);
+dateEl.textContent = formatRuDate(exp);
+badgeEl.className = `px-2.5 py-1 rounded-lg text-xs font-extrabold border ${meta.pillClass}`;
+badgeEl.textContent = meta.shortText;
+}
+
+function submitEditItemForm(e) {
+e.preventDefault();
+const type = document.getElementById('ei-type').value;
+const id = document.getElementById('ei-id').value;
+
+if (type === 'opened') {
+const idx = appState.openedItems.findIndex(i => i.id === id);
+if (idx === -1) return;
+const openedDate = document.getElementById('ei-open-date').value;
+const shelfDays = parseInt(document.getElementById('ei-open-days').value, 10);
+if (!openedDate || !shelfDays || shelfDays <= 0) {
+showToast('Укажите дату вскрытия и срок в днях', 'error');
+return;
+}
+const expiryDate = addDaysToDateStr(openedDate, shelfDays);
+appState.openedItems[idx] = {
+...appState.openedItems[idx],
+openedDate,
+shelfDays,
+expiryDate
+};
+} else {
+const idx = appState.closedItems.findIndex(i => i.id === id);
+if (idx === -1) return;
+const expiryDate = document.getElementById('ei-expiry-date').value;
+if (!expiryDate) {
+showToast('Укажите дату «Годен до»', 'error');
+return;
+}
+const prodRowHidden = document.getElementById('ei-closed-prod-row').classList.contains('hidden');
+const prodDate = !prodRowHidden ? (document.getElementById('ei-prod-date').value || null) : null;
+const shelfDays = !prodRowHidden ? (parseInt(document.getElementById('ei-closed-days').value, 10) || null) : null;
+
+appState.closedItems[idx] = {
+...appState.closedItems[idx],
+prodDate,
+shelfDays,
+expiryDate
+};
+}
+
+saveState();
+closeModal('edit-item-modal');
+refreshUI();
+showToast('Дата обновлена', 'success');
+}
+
+function promptWriteOff(type, id) {
+const arr = type === 'opened' ? appState.openedItems : appState.closedItems;
+const item = arr.find(i => i.id === id);
+if (!item) return;
+
+appState.pendingWriteOff = { type, id };
+document.getElementById('wo-item-title').textContent = item.name;
+document.getElementById('writeoff-modal').classList.remove('hidden');
+}
+
+function executeWriteOff(reason) {
+if (!appState.pendingWriteOff) return;
+const { type, id } = appState.pendingWriteOff;
+const arr = type === 'opened' ? appState.openedItems : appState.closedItems;
+const idx = arr.findIndex(i => i.id === id);
+
+if (idx !== -1) {
+const removed = arr.splice(idx, 1)[0];
+appState.history.unshift({
+id: 'hist-' + Date.now(),
+type,
+item: removed,
+reason,
+closedAt: new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+});
+if (appState.history.length > 150) appState.history.pop();
+saveState();
+refreshUI();
+showToast(`Списано: ${removed.name}`, 'info');
+}
+
+appState.pendingWriteOff = null;
+closeModal('writeoff-modal');
+}
+
+function openHistoryModal() {
+renderHistoryList();
+document.getElementById('history-modal').classList.remove('hidden');
+}
+
+function renderHistoryList() {
+const box = document.getElementById('history-list-box');
+if (appState.history.length === 0) {
+box.innerHTML = `<p class="text-center text-xs text-slate-500 py-8">Журнал списаний пуст</p>`;
+return;
+}
+box.innerHTML = appState.history.map(h => `
+<div class="bg-[#0B0F17] border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+<div class="min-w-0">
+<p class="text-xs font-bold text-white truncate">${escapeHtml(h.item.name)}</p>
+<p class="text-[10px] text-slate-400 mt-0.5">${h.reason} • ${h.closedAt}</p>
+</div>
+<button onclick="restoreHistoryItem('${h.id}')" class="tap-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 text-[11px] font-bold">
+Вернуть
+</button>
+</div>
+`).join('');
+}
+
+function restoreHistoryItem(histId) {
+const idx = appState.history.findIndex(h => h.id === histId);
+if (idx === -1) return;
+const entry = appState.history.splice(idx, 1)[0];
+if (entry.type === 'opened') appState.openedItems.unshift(entry.item);
+else appState.closedItems.unshift(entry.item);
+
+saveState();
+renderHistoryList();
+refreshUI();
+showToast(`Возвращено в учет: ${entry.item.name}`, 'success');
+}
+
+function clearHistoryLog() {
+appState.history = [];
+saveState();
+renderHistoryList();
+updateNavBadges();
+showToast('Журнал списаний очищен', 'info');
+}
+
+function openCatalogEditModal(id) {
+const item = id ? appState.catalog.find(c => c.id === id) : null;
+document.getElementById('cat-edit-title').textContent = item ? 'Редактировать норму' : 'Новая позиция в справочник';
+document.getElementById('ce-id').value = item ? item.id : '';
+document.getElementById('ce-name').value = item ? item.name : '';
+document.getElementById('ce-category').value = item ? item.category : 'ПФ и настойки';
+document.getElementById('ce-closed').value = item && item.closedDays ? item.closedDays : '';
+document.getElementById('ce-opened').value = item && item.openedDays ? item.openedDays : '';
+document.getElementById('catalog-edit-modal').classList.remove('hidden');
+}
+
+function saveCatalogItem(e) {
+e.preventDefault();
+const id = document.getElementById('ce-id').value;
+const name = document.getElementById('ce-name').value.trim();
+const category = document.getElementById('ce-category').value;
+const closedVal = parseInt(document.getElementById('ce-closed').value, 10);
+const openedVal = parseInt(document.getElementById('ce-opened').value, 10);
+
+if (!name) return;
+
+const closedDays = !isNaN(closedVal) && closedVal > 0 ? closedVal : null;
+const openedDays = !isNaN(openedVal) && openedVal > 0 ? openedVal : null;
+
+if (id) {
+const idx = appState.catalog.findIndex(c => c.id === id);
+if (idx !== -1) {
+appState.catalog[idx] = { ...appState.catalog[idx], name, category, closedDays, openedDays };
+showToast('Норма в справочнике обновлена', 'success');
+}
+} else {
+appState.catalog.unshift({
+id: 'cat-custom-' + Date.now(),
+name,
+category,
+closedDays,
+openedDays
+});
+showToast('Добавлено в справочник', 'success');
+}
+
+saveState();
+closeModal('catalog-edit-modal');
+renderCatalogTab();
+}
+
+function openBackupModal() {
+document.getElementById('backup-modal').classList.remove('hidden');
+}
+
+function exportReportCSV() {
+const rows = [
+['Тип учета', 'Название', 'Категория', 'Дата вскрытия / произв.', 'Срок (дн.)', 'Годен до', 'Осталось дней', 'Заметка']
+];
+
+appState.openedItems.forEach(i => {
+rows.push(['Вскрыт', i.name, i.category, formatRuDate(i.openedDate), i.shelfDays, formatRuDate(i.expiryDate), calcDaysLeft(i.expiryDate), i.note || '']);
+});
+appState.closedItems.forEach(i => {
+rows.push(['Закрыт', i.name, i.category, i.prodDate ? formatRuDate(i.prodDate) : 'Упаковка', i.shelfDays || '', formatRuDate(i.expiryDate), calcDaysLeft(i.expiryDate), i.note || '']);
+});
+
+const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
+downloadBlob(csv, `barfresh_otchet_${getTodayStr()}.csv`, 'text/csv;charset=utf-8;');
+showToast('Отчет CSV скачан', 'success');
+}
+
+function exportJSONBackup() {
+const payload = JSON.stringify({
+version: 'barfresh_v2',
+exportedAt: new Date().toISOString(),
+catalog: appState.catalog,
+openedItems: appState.openedItems,
+closedItems: appState.closedItems,
+history: appState.history
+}, null, 2);
+downloadBlob(payload, `barfresh_backup_${getTodayStr()}.json`, 'application/json');
+showToast('Резервная копия сохранена', 'success');
+}
+
+function importJSONBackup(event) {
+const file = event.target.files[0];
+if (!file) return;
+const reader = new FileReader();
+reader.onload = function(e) {
+try {
+const data = JSON.parse(e.target.result);
+if (Array.isArray(data.catalog)) appState.catalog = data.catalog;
+if (Array.isArray(data.openedItems)) appState.openedItems = data.openedItems;
+if (Array.isArray(data.closedItems)) appState.closedItems = data.closedItems;
+if (Array.isArray(data.history)) appState.history = data.history;
+saveState();
+refreshUI();
+closeModal('backup-modal');
+showToast('База успешно восстановлена из копии', 'success');
+} catch (err) {
+showToast('Неверный формат файла копии', 'error');
+}
+event.target.value = '';
+};
+reader.readAsText(file, 'UTF-8');
+}
+
+function resetActiveInventory() {
+const btn = document.getElementById('btn-clean-slate');
+if (!appState.resetStep) {
+appState.resetStep = true;
+btn.textContent = 'Подтвердить?';
+setTimeout(() => {
+appState.resetStep = false;
+btn.textContent = 'Очистить';
+}, 3500);
+return;
+}
+appState.resetStep = false;
+btn.textContent = 'Очистить';
+appState.openedItems = [];
+appState.closedItems = [];
+appState.history = [];
+saveState();
+refreshUI();
+closeModal('backup-modal');
+showToast('Активный учет очищен, справочник сохранен', 'info');
+}
+
+function downloadBlob(content, filename, mime) {
+const blob = new Blob([content], { type: mime });
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url;
+a.download = filename;
+document.body.appendChild(a);
+a.click();
+document.body.removeChild(a);
+URL.revokeObjectURL(url);
+}
+
+function closeModal(id) {
+document.getElementById(id).classList.add('hidden');
+}
+
+function showToast(msg, type = 'info') {
+const box = document.getElementById('toast-box');
+const el = document.createElement('div');
+const styles = {
+success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100',
+error: 'bg-rose-950/95 border-rose-500/50 text-rose-100',
+info: 'bg-slate-900/95 border-slate-700 text-white'
+};
+el.className = `animate-pop px-4 py-3 rounded-2xl border text-xs font-bold shadow-xl text-center ${styles[type] || styles.info}`;
+el.textContent = msg;
+box.appendChild(el);
+setTimeout(() => {
+el.style.opacity = '0';
+el.style.transition = 'opacity 0.2s';
+setTimeout(() => el.remove(), 220);
+}, 2400);
+}
+
+function escapeHtml(str) {
+return String(str)
+.replace(/&/g, '&amp;')
+.replace(/</g, '&lt;')
+.replace(/>/g, '&gt;')
+.replace(/"/g, '&quot;');
+}
+
+window.onload = initApp;
+</script>
+</body>
+</html>
